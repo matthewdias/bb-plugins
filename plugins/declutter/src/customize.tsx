@@ -28,6 +28,11 @@ const GROUPS: { surface: Surface; title: string; empty: string }[] = [
     title: "Message actions",
     empty: "Nothing yet. Open a thread with messages and their actions appear here.",
   },
+  {
+    surface: "selection",
+    title: "Selection bar",
+    empty: "Nothing yet. Select some text in a message and the bar's buttons appear here.",
+  },
 ];
 
 /**
@@ -63,7 +68,7 @@ function usePluginNames(): ReadonlyMap<string, string> {
 export function describeItem(item: Item, names: ReadonlyMap<string, string>): { name: string; source: string } {
   const plugin = item.pluginId === null ? null : (names.get(item.pluginId) ?? item.pluginId);
   if (item.surface === "banner") return { name: plugin ?? "Banner", source: "" };
-  if (item.surface === "message") return { name: item.label ?? "", source: "" };
+  if (item.surface === "message" || item.surface === "selection") return { name: item.label ?? "", source: "" };
   return { name: item.label ?? "", source: plugin ?? "bb" };
 }
 

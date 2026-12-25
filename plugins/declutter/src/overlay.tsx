@@ -4,10 +4,12 @@
 // for what you hid, and every few seconds it looks for items the catalog has
 // not seen and reports them, which is how the Declutter list fills in.
 //
-// One kind of item CSS cannot reach by itself: a header split button named
-// only by its text, like Commit. While one of bb's own header buttons is
-// hidden, a MutationObserver re-marks those as bb re-renders the header, at
-// most once a frame; with nothing of that kind hidden there is no observer.
+// Two kinds of item CSS cannot reach by itself, named only by their text: a
+// header split button like Commit, and the buttons on the bar over selected
+// text. While one of those is hidden, a MutationObserver re-marks them as bb
+// renders, at most once a frame and so before it paints; with nothing of that
+// kind hidden there is no observer. The bar comes and goes with the selection,
+// so the overlay also looks for new items just after the selection changes.
 //
 // The hidden list is also kept in localStorage, so a reload applies it before
 // the server answers instead of flashing every hidden control first.
@@ -20,6 +22,7 @@ import type { rpcContract } from "../server";
 export const STYLE_ID = "bb-plugin-declutter-rules";
 export const CACHE_KEY = "bb-plugin-declutter:hidden";
 export const SCAN_MS = 4000;
+export const SELECTION_SCAN_MS = 300;
 
 export function readCache(): string[] {
   try {
@@ -112,7 +115,21 @@ export function DeclutterOverlay() {
       });
     };
     const timer = window.setInterval(tick, SCAN_MS);
-    return () => window.clearInterval(timer);
+    // bb draws the bar on pointer release, which need not change the selection.
+    let soon = 0;
+    const onSelect = () => {
+      if (document.getSelection()?.isCollapsed !== false) return;
+      window.clearTimeout(soon);
+      soon = window.setTimeout(tick, SELECTION_SCAN_MS);
+    };
+    document.addEventListener("selectionchange", onSelect);
+    document.addEventListener("pointerup", onSelect);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(soon);
+      document.removeEventListener("selectionchange", onSelect);
+      document.removeEventListener("pointerup", onSelect);
+    };
   }, [rpc]);
 
   return null;

@@ -73,6 +73,27 @@ export const BB_MARKUP = `
 </main>
 `;
 
+/**
+ * The bar bb 0.52.0 draws over selected text (TimelineSelectionMenu): a wrapper
+ * per button, a divider inside every wrapper but the first, and buttons named
+ * by their text alone.
+ */
+export function mountSelectionBar(...labels: string[]): HTMLElement {
+  const bar = document.createElement("div");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Selection actions");
+  bar.innerHTML = labels
+    .map(
+      (label, index) =>
+        `<div class="flex items-center">${
+          index > 0 ? '<span aria-hidden="true" class="mx-0.5 h-4 w-px bg-border"></span>' : ""
+        }<button type="button"><svg aria-hidden="true" data-icon="Zap" data-icon-root=""></svg>${label}</button></div>`,
+    )
+    .join("");
+  document.body.append(bar);
+  return bar;
+}
+
 export function mountBb(): void {
   document.body.innerHTML = BB_MARKUP;
 }
