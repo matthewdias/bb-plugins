@@ -2,7 +2,7 @@
 // what is found, and that hiding one item hides exactly that item.
 import { beforeEach, describe, expect, it } from "vitest";
 import { cleanLabel, itemOf, keyOf, MARK_ATTR, markTextNamed, scan, selectorsFor, stylesheetFor, type Item } from "../lib/items";
-import { allByLabel, byLabel, byPlugin, mountBb } from "./fixture";
+import { allByLabel, byLabel, byPlugin, mountBb, mountSelectionBar } from "./fixture";
 
 /** Hidden when it, or an ancestor, matches a rule for `items`. */
 function hiddenBy(items: Item[], el: Element): boolean {
@@ -131,8 +131,10 @@ describe("hiding", () => {
 
   it("puts :has() only on the element it hides", () => {
     // An ancestor's :has() makes Chrome restyle the thread on every keystroke.
+    mountSelectionBar("Add to chat");
     const items = scan(document);
     expect(items.some((item) => item.surface === "message")).toBe(true);
+    expect(items.some((item) => item.surface === "selection")).toBe(true);
     for (const selector of items.flatMap(selectorsFor)) {
       // Names are quoted and may hold parentheses: "Commit (".
       const bare = selector.replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -164,9 +166,69 @@ describe("hiding", () => {
   });
 });
 
+describe("the selection bar", () => {
+  const selection = (label: string): Item => ({ surface: "selection", pluginId: null, label });
+  const labels = ["Add to chat", "Reply in side chat", "Save note"];
+
+  /** What is left to see: each button's name, with "|" where a divider shows. */
+  function visible(items: Item[], bar: Element): string {
+    markTextNamed(document, items);
+    return [...bar.querySelectorAll("span, button")]
+      .filter((el) => !hiddenBy(items, el))
+      .map((el) => (el.tagName === "SPAN" ? "|" : el.textContent))
+      .join("");
+  }
+
+  it("lists its buttons by their text", () => {
+    mountSelectionBar(...labels);
+    const found = scan(document).filter((item) => item.surface === "selection");
+    expect(found.map((item) => item.label)).toEqual(labels);
+  });
+
+  it("hides one button with its divider, and nothing on the message bars", () => {
+    const bar = mountSelectionBar(...labels);
+    const items = [selection("Reply in side chat")];
+    expect(visible(items, bar)).toBe("Add to chat|Save note");
+    expect(hiddenBy(items, byLabel("Reply in side chat"))).toBe(false);
+  });
+
+  it("leaves no leading divider when the first buttons are hidden", () => {
+    const bar = mountSelectionBar(...labels);
+    expect(visible([selection("Add to chat")], bar)).toBe("Reply in side chat|Save note");
+    expect(visible([selection("Add to chat"), selection("Reply in side chat")], bar)).toBe("Save note");
+    expect(visible([], bar)).toBe("Add to chat|Reply in side chat|Save note");
+  });
+
+  it("skips a button another plugin hid when it looks for the first one left", () => {
+    // Inline Comments hides bb's Add to chat this way, and draws its own.
+    const bar = mountSelectionBar("Add to chat", "Translate", "Save note");
+    bar.querySelector("div")!.style.display = "none";
+    const items = [selection("Translate")];
+    markTextNamed(document, items);
+    expect(hiddenBy(items, bar.querySelectorAll("span")[1]!)).toBe(true);
+    // Its marks from the last pass are not taken for another plugin's hiding.
+    markTextNamed(document, []);
+    expect(bar.querySelectorAll(`[${MARK_ATTR}]`)).toHaveLength(0);
+  });
+
+  it("leaves no empty box when every button is hidden", () => {
+    const bar = mountSelectionBar(...labels);
+    const items = labels.map(selection);
+    markTextNamed(document, items);
+    expect(hiddenBy(items, bar)).toBe(true);
+    expect(hiddenBy([], bar)).toBe(false);
+  });
+
+  it("is not touched by hiding the message action of the same name", () => {
+    const bar = mountSelectionBar(...labels);
+    expect(visible([message("Reply in side chat")], bar)).toBe("Add to chat|Reply in side chat|Save note");
+  });
+});
+
 describe("keys", () => {
   it("round-trip", () => {
-    for (const item of [header("p", "L"), header(null, "L"), banner("p"), message("L")]) {
+    const selection: Item = { surface: "selection", pluginId: null, label: "L" };
+    for (const item of [header("p", "L"), header(null, "L"), banner("p"), message("L"), selection]) {
       expect(itemOf(keyOf(item))).toEqual(item);
     }
   });

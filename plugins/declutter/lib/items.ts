@@ -1,12 +1,12 @@
 // What Declutter can hide, how it finds each thing in bb's DOM, and the CSS
 // that hides it.
 //
-// bb has no setting for any of this: it draws every thread-header control and
-// message action that is registered, and every composer banner. So the only
-// lever is CSS, keyed on what bb's markup publishes. Each selector below names
-// an attribute bb sets on purpose (a data-* hook or an accessible name), never
-// a class. If bb renames one, the cost is that an item shows again, not a
-// broken app.
+// bb has no setting for any of this: it draws every thread-header control,
+// message action and selection-bar button that is registered, and every
+// composer banner. So the only lever is CSS, keyed on what bb's markup
+// publishes. Each selector below names an attribute bb sets on purpose (a
+// data-* hook or an accessible name), never a class. If bb renames one, the
+// cost is that an item shows again, not a broken app.
 //
 // An item is identified by what a person can see — the plugin that draws it
 // and its accessible name — because bb gives these surfaces no stable ids:
@@ -25,6 +25,9 @@
 //            the one button every bar ends with, its menu. bb draws these
 //            itself, plugin actions included, so only the label tells them
 //            apart.
+//   selection [role=group][aria-label="Selection actions"] > div > button. The
+//            buttons have text and no aria-label, so the overlay marks them
+//            (markTextNamed), as it does Commit.
 //
 // A :has() goes on the element being hidden, never on an ancestor of it. In
 // Chrome, `div:has(…) > button` makes every div a :has() anchor, and then any
@@ -32,12 +35,12 @@
 // the whole thread: 35ms a keystroke from this one rule, on a thread with
 // sixty plugins' stylesheets.
 
-export const SURFACES = ["header", "banner", "message"] as const;
+export const SURFACES = ["header", "banner", "message", "selection"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 export interface Item {
   surface: Surface;
-  /** The plugin that draws it, or null for bb's own (and for every message action). */
+  /** The plugin that draws it, or null for bb's own (and for every message action and selection button). */
   pluginId: string | null;
   /** Its accessible name, shortcut hint removed. Null for banners, which have none. */
   label: string | null;
@@ -83,8 +86,9 @@ const BANNERS = "[data-app-composer] > div > [data-bb-plugin]";
 const MESSAGE_MENU = "Message actions";
 const MESSAGE_BAR = `[data-message-column] div:has(> button[aria-label="${MESSAGE_MENU}"])`;
 const MESSAGE_ACTION = "[data-message-column] div > button";
+const SELECTION_BAR = '[role="group"][aria-label="Selection actions"]';
 
-/** Set by the overlay on a split button named only by its text, when hidden. */
+/** Set by the overlay on what it hides but CSS cannot name: see markTextNamed. */
 export const MARK_ATTR = "data-declutter-hidden";
 
 /** A CSS string literal. */
@@ -125,6 +129,9 @@ export function selectorsFor(item: Item): string[] {
       return labelSelectors(MESSAGE_ACTION, item.label).map(
         (button) => `${button}:has(~ button[aria-label="${MESSAGE_MENU}"])`,
       );
+    case "selection":
+      // The bar itself when nothing in it is left, or one of its parts.
+      return item.label === null ? [] : [`${SELECTION_BAR}[${MARK_ATTR}]`, `${SELECTION_BAR} [${MARK_ATTR}]`];
   }
 }
 
@@ -152,28 +159,62 @@ function splitButtons(root: ParentNode): { el: Element; label: string }[] {
   return found;
 }
 
+/** The selection bar's buttons under `root`, each with the wrapper that also holds its divider. */
+function selectionButtons(bar: Element): { el: Element; label: string }[] {
+  const found: { el: Element; label: string }[] = [];
+  for (const el of bar.querySelectorAll(":scope > div")) {
+    const name = el.querySelector(":scope > button")?.textContent?.trim();
+    if (name) found.push({ el, label: cleanLabel(name).slice(0, LABEL_MAX) });
+  }
+  return found;
+}
+
+/** Whether something other than our mark hides `el`, as another plugin may. */
+function hiddenByAnother(el: Element): boolean {
+  return !el.hasAttribute(MARK_ATTR) && getComputedStyle(el).display === "none";
+}
+
 /**
- * Marks the split buttons `items` hides, and unmarks the rest. Returns whether
- * any of `items` could need a mark, so the caller knows to keep re-running it
- * as bb re-renders the header.
+ * Marks what `items` hides that only its text names, and unmarks the rest: bb's
+ * split buttons, and the selection bar's buttons. Returns whether any of
+ * `items` could need a mark, so the caller knows to keep re-running it as bb
+ * re-renders.
  */
 export function markTextNamed(root: ParentNode, items: readonly Item[]): boolean {
-  const names = new Set(
-    items.flatMap((item) => (item.surface === "header" && item.pluginId === null && item.label ? [item.label] : [])),
-  );
+  const namesOn = (surface: Surface) =>
+    new Set(
+      items.flatMap((item) => (item.surface === surface && item.pluginId === null && item.label ? [item.label] : [])),
+    );
+  const header = namesOn("header");
+  const selection = namesOn("selection");
   const want = new Set<Element>();
-  if (names.size > 0) {
+  if (header.size > 0) {
     for (const row of root.querySelectorAll(HEADER_ROW)) {
-      for (const split of splitButtons(row)) if (names.has(split.label)) want.add(split.el);
+      for (const split of splitButtons(row)) if (header.has(split.label)) want.add(split.el);
+    }
+  }
+  if (selection.size > 0) {
+    for (const bar of root.querySelectorAll(SELECTION_BAR)) {
+      const buttons = selectionButtons(bar);
+      if (!buttons.some((button) => selection.has(button.label))) continue;
+      const shown = buttons.filter((button) => !selection.has(button.label) && !hiddenByAnother(button.el));
+      if (shown.length === 0) {
+        want.add(bar);
+        continue;
+      }
+      for (const button of buttons) if (selection.has(button.label)) want.add(button.el);
+      // bb puts a divider before every button but the first it drew.
+      const divider = shown[0]!.el.querySelector(":scope > span[aria-hidden]");
+      if (divider) want.add(divider);
     }
   }
   for (const el of root.querySelectorAll(`[${MARK_ATTR}]`)) if (!want.has(el)) el.removeAttribute(MARK_ATTR);
   for (const el of want) if (!el.hasAttribute(MARK_ATTR)) el.setAttribute(MARK_ATTR, "");
-  return names.size > 0;
+  return header.size > 0 || selection.size > 0;
 }
 
 /**
- * Everything of the three kinds on screen now, hidden ones included: hiding
+ * Everything of the four kinds on screen now, hidden ones included: hiding
  * is `display: none`, so a hidden item is still in the DOM and still found.
  */
 export function scan(root: ParentNode): Item[] {
@@ -207,6 +248,10 @@ export function scan(root: ParentNode): Item[] {
   for (const button of root.querySelectorAll(`${MESSAGE_BAR} > button[aria-label]`)) {
     const label = attr(button, "aria-label");
     if (label) add({ surface: "message", pluginId: null, label: cleanLabel(label) });
+  }
+
+  for (const bar of root.querySelectorAll(SELECTION_BAR)) {
+    for (const { label } of selectionButtons(bar)) add({ surface: "selection", pluginId: null, label });
   }
 
   return [...found.values()];

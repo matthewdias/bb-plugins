@@ -26,7 +26,7 @@
   },
   "bb": {
     "name": "Declutter",
-    "description": "Choose which thread-header controls, composer banners and message actions show, from bb and from every plugin. Switch one off and it is gone in every window.",
+    "description": "Choose which thread-header controls, composer banners, message actions and selection-bar buttons show, from bb and from every plugin. Switch one off and it is gone in every window.",
     "branding": {
       "icon": "./assets/icon.svg"
     },

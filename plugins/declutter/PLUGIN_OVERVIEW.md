@@ -1,15 +1,16 @@
 ## How it works
 
 Every plugin you install can add a control to the thread header, a banner
-above the composer, or a button on every message, and bb shows all of them.
+above the composer, a button on every message, or a button on the bar over
+selected text, and bb shows all of them.
 Declutter gives you a switch for each one, bb's own included. Switch one off
 and it is gone in every window.
 
 ## What you get
 
-**One list for three places.** Thread header controls, banners above the
-composer, and message actions, each with a switch. Plugin controls show which
-plugin they come from.
+**One list for four places.** Thread header controls, banners above the
+composer, message actions, and selection-bar buttons, each with a switch.
+Plugin controls show which plugin they come from.
 
 **Beside the thread or in Settings.** Open the list from the palette or the
 right panel and the thread stays in view, so you see each switch take effect.
